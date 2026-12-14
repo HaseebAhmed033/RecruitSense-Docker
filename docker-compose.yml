@@ -1,0 +1,49 @@
+services:
+  db:
+    image: mysql:8.0
+    environment:
+      MYSQL_DATABASE: recruitsense
+      MYSQL_USER: rsuser
+      MYSQL_PASSWORD: rspass123
+      MYSQL_ROOT_PASSWORD: rootpass123
+    volumes:
+      - mysql_data:/var/lib/mysql
+    healthcheck:
+      test: ["CMD-SHELL", "mysqladmin ping -h 127.0.0.1 -uroot -p$$MYSQL_ROOT_PASSWORD"]
+      interval: 5s
+      retries: 20
+
+  ai:
+    build: ./ai-service-fastapi
+    env_file: ./ai.env
+    volumes:
+      - chroma_data:/app/chroma_db
+
+  laravel:
+    build: ./backend-laravel
+    restart: on-failure
+    env_file: ./backend.env
+    ports:
+      - "8000:8000"
+    volumes:
+      - laravel_storage:/var/www/storage/app
+    depends_on:
+      db:
+        condition: service_healthy
+      ai:
+        condition: service_started
+
+  frontend:
+    build:
+      context: ./frontend-react
+      args:
+        VITE_API_BASE_URL: http://localhost:8000/api
+    ports:
+      - "80:80"
+    depends_on:
+      - laravel
+
+volumes:
+  mysql_data:
+  chroma_data:
+  laravel_storage:
